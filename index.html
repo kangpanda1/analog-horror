@@ -55,6 +55,7 @@ var DOC_POS=[[5,4],[26,5],[4,11.5],[12,18.5]];
 var ENT_SPOTS=[[3,4],[17,4],[27,4],[4,11.5],[26,11.5],[6,18],[25,18],[15,17]];
 var state="title", battery=100, torchOn=false, docsRead=0, hasKey=false;
 var exitOpen=false, spawn={x:SPAWN0.x,z:SPAWN0.z}, gameT=0, stare=0, entActive=false, entTimer=14;
+var pos={x:SPAWN0.x,z:SPAWN0.z};
 var headBob=0, stepT=0, yaw=Math.PI, pitch=0, keys={}, docOpenUntil=0, hintUntil=0, curHint="";
 
 var el=function(id){return document.getElementById(id)};
