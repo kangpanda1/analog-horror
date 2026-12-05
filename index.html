@@ -68,7 +68,7 @@ catch(e){ titleEl.innerHTML="<h1>WebGL tidak tersedia</h1><div class='s2'>coba b
 renderer.setSize(320,180,false);
 renderer.setClearColor(0x020203);
 var scene=new THREE.Scene();
-scene.fog=new THREE.FogExp2(0x050508,0.042);
+scene.fog=new THREE.FogExp2(0x0a0a12,0.033);
 var cam=new THREE.PerspectiveCamera(72,320/180,0.08,60);
 cam.rotation.order="YXZ";
 scene.add(cam);
@@ -118,8 +118,8 @@ items[4].mesh=box(15,1.1,11.5,0.7,0.25,0.5,mat("recorder",1,1));
 items[5].mesh=box(28.5,2.2,2,0.3,0.08,0.12,new THREE.MeshLambertMaterial({color:0xffd466}));
 items[6].mesh=box(25,1.1,18.5,0.18,0.18,0.18,new THREE.MeshLambertMaterial({color:0xffd466}));
 
-scene.add(new THREE.AmbientLight(0x4a4a58,1.15));
-var torch=new THREE.SpotLight(0xffdb9e,3.8,22,Math.PI*30/180,0.5,1.1);
+scene.add(new THREE.AmbientLight(0x5d5d6e,1.6));
+var torch=new THREE.SpotLight(0xffdb9e,4.6,24,Math.PI*34/180,0.55,1.0);
 torch.position.set(0.2,1.5,0.1); cam.add(torch);
 var tTarget=new THREE.Object3D(); tTarget.position.set(0.2,1.5,-2); cam.add(tTarget); torch.target=tTarget;
 torch.visible=false;
@@ -261,9 +261,9 @@ function entVanish(){
 function flickerTorch(){
   var i=0;
   (function f(){
-    if(i>=4||!torchOn){torch.intensity=torchOn?3.8:0;return;}
+    if(i>=4||!torchOn){torch.intensity=torchOn?4.6:0;return;}
     torch.intensity=0.2;
-    setTimeout(function(){torch.intensity=3.8;i++;setTimeout(f,80);},60);
+    setTimeout(function(){torch.intensity=4.6;i++;setTimeout(f,80);},60);
   })();
 }
 function caught(){
