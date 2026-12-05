@@ -5,7 +5,7 @@ Horor analog bergaya PS1 (low-poly, fog tebal, senter, kaset) - dibuat dengan Go
 ## Main langsung
 https://kangpanda1.github.io/analog-horror/
 
-Download engine ~35MB saat pertama (sudah kompresi), abis itu jalan lokal.
+Total ~1.5MB, langsung jalan (Three.js, tanpa engine download).
 
 ## Kontrol
 - WASD: jalan (Shift lari)
