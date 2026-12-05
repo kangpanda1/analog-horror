@@ -9,7 +9,7 @@ html,body{margin:0;padding:0;background:#000;overflow:hidden;font-family:monospa
 #gl{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated;image-rendering:crisp-edges}
 .lyr{position:fixed;inset:0;pointer-events:none}
 #scan{background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,transparent 1px 3px);z-index:3}
-#vig{background:radial-gradient(ellipse at center,transparent 42%,rgba(0,0,0,.62) 100%);z-index:4}
+#vig{background:radial-gradient(ellipse at center,transparent 46%,rgba(0,0,0,.45) 100%);z-index:4}
 #noise{background:url(noise.png);opacity:.055;z-index:5;animation:jit .35s steps(3) infinite}
 @keyframes jit{0%{background-position:0 0}33%{background-position:-40px 22px}66%{background-position:25px -33px}100%{background-position:0 0}}
 #dark{background:#000;opacity:0;z-index:6}
@@ -68,7 +68,7 @@ catch(e){ titleEl.innerHTML="<h1>WebGL tidak tersedia</h1><div class='s2'>coba b
 renderer.setSize(320,180,false);
 renderer.setClearColor(0x020203);
 var scene=new THREE.Scene();
-scene.fog=new THREE.FogExp2(0x030305,0.085);
+scene.fog=new THREE.FogExp2(0x050508,0.042);
 var cam=new THREE.PerspectiveCamera(72,320/180,0.08,60);
 cam.rotation.order="YXZ";
 scene.add(cam);
@@ -118,8 +118,8 @@ items[4].mesh=box(15,1.1,11.5,0.7,0.25,0.5,mat("recorder",1,1));
 items[5].mesh=box(28.5,2.2,2,0.3,0.08,0.12,new THREE.MeshLambertMaterial({color:0xffd466}));
 items[6].mesh=box(25,1.1,18.5,0.18,0.18,0.18,new THREE.MeshLambertMaterial({color:0xffd466}));
 
-scene.add(new THREE.AmbientLight(0x23232b,0.55));
-var torch=new THREE.SpotLight(0xffdb9e,2.4,14,Math.PI*24/180,0.45,1.4);
+scene.add(new THREE.AmbientLight(0x4a4a58,1.15));
+var torch=new THREE.SpotLight(0xffdb9e,3.8,22,Math.PI*30/180,0.5,1.1);
 torch.position.set(0.2,1.5,0.1); cam.add(torch);
 var tTarget=new THREE.Object3D(); tTarget.position.set(0.2,1.5,-2); cam.add(tTarget); torch.target=tTarget;
 torch.visible=false;
@@ -261,9 +261,9 @@ function entVanish(){
 function flickerTorch(){
   var i=0;
   (function f(){
-    if(i>=4||!torchOn){torch.intensity=torchOn?2.4:0;return;}
+    if(i>=4||!torchOn){torch.intensity=torchOn?3.8:0;return;}
     torch.intensity=0.2;
-    setTimeout(function(){torch.intensity=2.4;i++;setTimeout(f,80);},60);
+    setTimeout(function(){torch.intensity=3.8;i++;setTimeout(f,80);},60);
   })();
 }
 function caught(){
