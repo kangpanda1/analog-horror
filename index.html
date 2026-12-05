@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Rumah Angka Tujuh</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+html,body{margin:0;padding:0;background:#000;overflow:hidden;font-family:monospace;color:#c7bfa8;user-select:none}
+#gl{position:fixed;inset:0;width:100vw;height:100vh;image-rendering:pixelated;image-rendering:crisp-edges}
+.lyr{position:fixed;inset:0;pointer-events:none}
+#scan{background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,transparent 1px 3px);z-index:3}
+#vig{background:radial-gradient(ellipse at center,transparent 42%,rgba(0,0,0,.62) 100%);z-index:4}
+#noise{background:url(noise.png);opacity:.055;z-index:5;animation:jit .35s steps(3) infinite}
+@keyframes jit{0%{background-position:0 0}33%{background-position:-40px 22px}66%{background-position:25px -33px}100%{background-position:0 0}}
+#dark{background:#000;opacity:0;z-index:6}
+#flash{background:#000;opacity:0;z-index:8;transition:opacity .25s}
+#hud{position:fixed;top:22px;left:24px;z-index:9;font-size:15px}
+#batbg{width:120px;height:10px;background:rgba(0,0,0,.6);border:1px solid rgba(199,191,168,.35)}
+#batbar{height:6px;margin:1px;background:#d98c1f;width:116px}
+#docs{margin-top:6px;font-size:15px;letter-spacing:1px}
+#rec{position:fixed;top:26px;right:26px;width:14px;height:14px;background:#b3190d;z-index:9}
+#hint{position:fixed;left:0;right:0;bottom:52px;text-align:center;font-size:17px;z-index:9;text-shadow:0 0 4px #000}
+.panel{position:fixed;z-index:10;background:#e8e2d2;color:#1a1a1a;padding:26px 30px;width:340px;max-width:86vw;top:50%;left:50%;transform:translate(-50%,-50%);font-size:17px;line-height:1.45;white-space:pre-wrap;box-shadow:0 0 40px rgba(0,0,0,.9);display:none}
+#title{position:fixed;inset:0;background:rgba(0,0,0,.93);z-index:12;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;cursor:pointer}
+#title h1{font-size:44px;font-weight:normal;letter-spacing:6px;color:#c7bfa8;margin:0 0 26px}
+#title .s2{font-size:16px;color:#c7bfa8}
+#title .s3{font-size:14px;color:#8c8371;margin-top:14px}
+#win{position:fixed;inset:0;background:rgba(0,0,0,.95);z-index:12;display:none;align-items:center;justify-content:center;text-align:center;font-size:24px;line-height:1.7;color:#c7bfa8;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="scan" class="lyr"></div><div id="vig" class="lyr"></div><div id="noise" class="lyr"></div><div id="dark" class="lyr"></div><div id="flash" class="lyr"></div>
+<div id="hud"><div id="batbg"><div id="batbar"></div></div><div id="docs">DOKUMEN 0/4</div></div>
+<div id="rec"></div><div id="hint"></div>
+<div id="docpanel" class="panel"></div>
+<div id="title"><h1>RUMAH ANGKA TUJUH</h1><div class="s2">klik untuk mulai &nbsp;|&nbsp; WASD jalan &nbsp;|&nbsp; E interaksi &nbsp;|&nbsp; F senter &nbsp;|&nbsp; R ulang</div><div class="s3">kaset #3. rumah ini tidak pernah punya pemilik.</div></div>
+<div id="win"></div>
+<script src="three.min.js"></script>
+<script>
+(function(){
+"use strict";
+var WALK=2.7, RUN=4.6, SENS=0.0022, DOCS_NEEDED=3;
+var SPAWN0={x:15,z:20.5};
+var DOC_TEXTS=[
+"CATATAN 1/4\npenghuni kamar 3 bilang angka tujuh\nmuncul tiap jam 7. jangan baca\ntiang malam. sudah terbaca.",
+"CATATAN 2/4\ntombol perekam = jangkar. balik\nsana kalau mulai aneh.\njangan percaya bayangan. dinding\npun bisa menggantikan.",
+"CATATAN 3/4\ntiga lembar cukup. pintu timur\nmembuka sendiri kalau kamu\nsudah tahu cukup banyak.\n3 dari 4. hitung.",
+"CATATAN 4/4\npemilik rumah tidak pernah ada.\nyang menandatangani surat ini\nadalah tangan yang sama\ndengan tanganmu. 7."];
+var WALLS=[[0,0,30,0],[0,0,0,22],[30,0,30,22],[0,22,22,22],[24,22,30,22],
+[0,8,12,8],[14,8,30,8],[0,15,18,15],[20,15,30,15],
+[10,0,10,6],[20,0,20,6],[8,8,8,13],[22,8,22,13],[15,15,15,20]];
+var PROPS=[[5,4],[17,3.5],[26,5],[4,11.5],[26,11.5],[12,18.5],[25,18.5]];
+var DOC_POS=[[5,4],[26,5],[4,11.5],[12,18.5]];
+var ENT_SPOTS=[[3,4],[17,4],[27,4],[4,11.5],[26,11.5],[6,18],[25,18],[15,17]];
+var state="title", battery=100, torchOn=false, docsRead=0, hasKey=false;
+var exitOpen=false, spawn={x:SPAWN0.x,z:SPAWN0.z}, gameT=0, stare=0, entActive=false, entTimer=14;
+var headBob=0, stepT=0, yaw=Math.PI, pitch=0, keys={}, docOpenUntil=0, hintUntil=0, curHint="";
+
+var el=function(id){return document.getElementById(id)};
+var batbar=el("batbar"), docsEl=el("docs"), recEl=el("rec"), hintEl=el("hint"),
+docpanel=el("docpanel"), darkEl=el("dark"), flashEl=el("flash"), titleEl=el("title"), winEl=el("win");
+
+var renderer;
+try{ renderer=new THREE.WebGLRenderer({canvas:el("gl"),antialias:false}); }
+catch(e){ titleEl.innerHTML="<h1>WebGL tidak tersedia</h1><div class='s2'>coba buka di browser lain.</div>"; return; }
+renderer.setSize(320,180,false);
+renderer.setClearColor(0x020203);
+var scene=new THREE.Scene();
+scene.fog=new THREE.FogExp2(0x030305,0.085);
+var cam=new THREE.PerspectiveCamera(72,320/180,0.08,60);
+cam.rotation.order="YXZ";
+scene.add(cam);
+
+function tex(name,rx,rz){
+  var t=new THREE.TextureLoader().load("assets/"+name+".png");
+  t.magFilter=THREE.NearestFilter; t.minFilter=THREE.NearestFilter;
+  t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx||1,rz||1);
+  return t;
+}
+function mat(name,rx,rz,tint){ return new THREE.MeshLambertMaterial({map:tex(name,rx,rz),color:tint||0xffffff}); }
+function box(x,y,z,sx,sy,sz,m){ var m3=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),m); m3.position.set(x,y,z); scene.add(m3); return m3; }
+var colliders=[];
+function addCol(x,z,sx,sz){ colliders.push({x1:x-sx/2,z1:z-sz/2,x2:x+sx/2,z2:z+sz/2}); }
+
+box(15,-0.25,11,31,0.5,23,mat("floor",20,15));
+box(15,3.25,11,31,0.5,23,mat("ceiling",20,15));
+WALLS.forEach(function(w){
+  var x1=w[0],z1=w[1],x2=w[2],z2=w[3];
+  var cx=(x1+x2)/2, cz=(z1+z2)/2, lx=Math.max(Math.abs(x2-x1),0.3), lz=Math.max(Math.abs(z2-z1),0.3);
+  box(cx,1.5,cz,lx,3,lz,mat("wall",Math.max(lx,lz)/2.5,1.2));
+  addCol(cx,cz,lx,lz);
+});
+var exitDoor=box(23,1.5,22,2,3,0.4,mat("door_locked",1,1));
+addCol(23,22,2,0.4);
+var exitCol=colliders[colliders.length-1];
+box(22,1.5,10.7,2,3,0.35,new THREE.MeshLambertMaterial({map:tex("door",1,1),color:0xb3998c}));
+addCol(22,10.7,2,0.5);
+var lockCol=colliders[colliders.length-1];
+PROPS.forEach(function(p){
+  box(p[0],0.5,p[1],1.6,1,0.8,mat("floor",1,1));
+  addCol(p[0],p[1],1.6,0.8);
+});
+box(28.5,1,2,0.9,2,1.6,mat("ceiling",1,1,0xdddddd));
+addCol(28.5,2,0.9,1.6);
+
+var items=[];
+function addItem(id,x,z,type){ items.push({id:id,x:x,z:z,type:type,alive:true}); }
+addItem("doc0",5,4,"doc"); addItem("doc1",26,5,"doc"); addItem("doc2",4,11.5,"doc"); addItem("doc3",12,18.5,"doc");
+addItem("rec",15,11.5,"rec"); addItem("key",28.5,2,"key"); addItem("bat",25,18.5,"bat");
+DOC_POS.forEach(function(p,i){
+  var m=new THREE.Mesh(new THREE.PlaneGeometry(0.45,0.35),new THREE.MeshLambertMaterial({map:tex("paper",1,1),side:THREE.DoubleSide}));
+  m.position.set(p[0],1.15,p[1]); m.rotation.x=-Math.PI/2; m.rotation.z=Math.random()*3.14; scene.add(m);
+  items[i].mesh=m;
+});
+items[4].mesh=box(15,1.1,11.5,0.7,0.25,0.5,mat("recorder",1,1));
+items[5].mesh=box(28.5,2.2,2,0.3,0.08,0.12,new THREE.MeshLambertMaterial({color:0xffd466}));
+items[6].mesh=box(25,1.1,18.5,0.18,0.18,0.18,new THREE.MeshLambertMaterial({color:0xffd466}));
+
+scene.add(new THREE.AmbientLight(0x23232b,0.55));
+var torch=new THREE.SpotLight(0xffdb9e,2.4,14,Math.PI*24/180,0.45,1.4);
+torch.position.set(0.2,1.5,0.1); cam.add(torch);
+var tTarget=new THREE.Object3D(); tTarget.position.set(0.2,1.5,-2); cam.add(tTarget); torch.target=tTarget;
+torch.visible=false;
+var entTex=new THREE.TextureLoader().load("assets/entity.png");
+entTex.magFilter=THREE.NearestFilter; entTex.minFilter=THREE.NearestFilter;
+var ent=new THREE.Sprite(new THREE.SpriteMaterial({map:entTex,color:0xe6e0dc}));
+ent.scale.set(2.0,2.0,1); ent.visible=false; scene.add(ent);
+
+var AC=null,snd={};
+function initAudio(){
+  if(AC)return;
+  try{ AC=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return; }
+  ["drone","hiss","page","step","sting","tape"].forEach(function(n){
+    fetch("audio/"+n+".wav").then(function(r){return r.arrayBuffer()}).then(function(b){
+      AC.decodeAudioData(b,function(buf){
+        snd[n]=buf;
+        if(n=="drone"||n=="hiss"){
+          var s=AC.createBufferSource(); s.buffer=buf; s.loop=true;
+          var g=AC.createGain(); g.gain.value=n=="drone"?0.5:0.2;
+          s.connect(g); g.connect(AC.destination); s.start();
+        }
+      });
+    });
+  });
+}
+function play(n,vol,rate){
+  if(!AC||!snd[n])return;
+  try{
+    var s=AC.createBufferSource(); s.buffer=snd[n]; if(rate)s.playbackRate.value=rate;
+    var g=AC.createGain(); g.gain.value=vol||0.4; s.connect(g); g.connect(AC.destination); s.start();
+  }catch(e){}
+}
+
+document.addEventListener("keydown",function(e){
+  keys[e.code]=true;
+  if(e.code==="KeyR")location.reload();
+  if(state!=="play")return;
+  if(e.code==="KeyF"&&battery>0){torchOn=!torchOn;torch.visible=torchOn;play("page",0.4);}
+  if(e.code==="KeyE")interact();
+});
+document.addEventListener("keyup",function(e){keys[e.code]=false});
+titleEl.addEventListener("click",function(){
+  initAudio(); if(AC&&AC.state==="suspended")AC.resume();
+  titleEl.style.display="none"; state="play";
+  if(el("gl").requestPointerLock)el("gl").requestPointerLock();
+  hint("baca 3 dokumen, buka pintu selatan. jangan percaya bayangan.",4.5);
+});
+document.addEventListener("mousemove",function(e){
+  if(state!=="play"||document.pointerLockElement!==el("gl"))return;
+  yaw-=e.movementX*SENS; pitch-=e.movementY*SENS; pitch=Math.max(-1.2,Math.min(1.2,pitch));
+});
+document.addEventListener("pointerlockchange",function(){
+  if(!document.pointerLockElement&&state==="play"){
+    titleEl.style.display="flex";
+    titleEl.querySelector("h1").textContent="JEDA";
+    state="pause";
+  }
+});
+
+function hint(s,dur){ curHint=s; hintEl.textContent=s; hintUntil=gameT+(dur||3.5); }
+
+function nearestItem(){
+  var best=1.9,found=null;
+  items.forEach(function(it){
+    if(!it.alive)return;
+    var d=Math.hypot(it.x-pos.x,it.z-pos.z);
+    if(d<best){best=d;found=it;}
+  });
+  return found;
+}
+function nearLock(){ return Math.hypot(22-pos.x,10.7-pos.z)<1.9; }
+function interact(){
+  var it=nearestItem();
+  if(!it){
+    if(nearLock()){
+      if(hasKey)openLock(); else hint("pintu terkunci. butuh kunci.");
+    }
+    return;
+  }
+  if(it.type==="doc"){
+    it.alive=false; scene.remove(it.mesh); docsRead++; docsEl.textContent="DOKUMEN "+docsRead+"/4";
+    play("page",0.4); showDoc(DOC_TEXTS[parseInt(it.id.slice(3),10)]);
+    if(docsRead>=DOCS_NEEDED&&!exitOpen)openExit();
+  }else if(it.type==="key"){
+    it.alive=false; scene.remove(it.mesh); hasKey=true; play("page",0.4);
+    hint("kunci berkarat diambil. pintu terkunci di koridor timur.");
+  }else if(it.type==="rec"){
+    spawn={x:pos.x,z:pos.z}; play("tape",0.4); hint("kaset disimpan. titik kembali dicatat.");
+  }else if(it.type==="bat"){
+    it.alive=false; scene.remove(it.mesh); battery=Math.min(100,battery+55); play("page",0.4);
+    hint("baterai cadangan dipakai.");
+  }
+}
+function openLock(){
+  scene.remove(lockDoor);
+  var i=colliders.indexOf(lockCol); if(i>=0)colliders.splice(i,1);
+  play("page",0.4); hint("pintu terbuka dengan kunci berkarat.");
+}
+function showDoc(t){ docpanel.textContent=t; docpanel.style.display="block"; docOpenUntil=gameT+6; }
+function openExit(){
+  exitOpen=true; play("tape",0.4);
+  setTimeout(function(){
+    scene.remove(exitDoor);
+    var i=colliders.indexOf(exitCol); if(i>=0)colliders.splice(i,1);
+    hint("pintu selatan terbuka. keluar. sekarang.",5);
+  },2200);
+}
+
+function entTick(dt){
+  if(entActive){
+    var d=Math.hypot(ent.position.x-pos.x,ent.position.z-pos.z);
+    var tx=ent.position.x-pos.x,tz=ent.position.z-pos.z,L=Math.hypot(tx,tz)||1;
+    tx/=L;tz/=L;
+    var fx=-Math.sin(yaw),fz=-Math.cos(yaw);
+    if(tx*fx+tz*fz>0.9135&&d<14){ stare+=dt; if(stare>2.2)entVanish(); }
+    else stare=Math.max(0,stare-dt*0.6);
+    if(d<1.8)caught();
+  }else{
+    entTimer-=dt;
+    if(entTimer<=0){ entTimer=13+Math.random()*13; entSpawn(); }
+  }
+}
+function entSpawn(){
+  var fx=-Math.sin(yaw),fz=-Math.cos(yaw),cands=[];
+  ENT_SPOTS.forEach(function(s){
+    var d=Math.hypot(s[0]-pos.x,s[1]-pos.z);
+    if(d<=4)return;
+    var dx=s[0]-pos.x,dz=s[1]-pos.z,L=Math.hypot(dx,dz)||1;
+    if((dx/L)*fx+(dz/L)*fz<0.35)cands.push(s);
+  });
+  if(!cands.length)return;
+  var s=cands[Math.floor(Math.random()*cands.length)];
+  ent.position.set(s[0],1.3,s[1]); ent.visible=true; entActive=true; stare=0;
+  flickerTorch();
+}
+function entVanish(){
+  ent.visible=false; entActive=false; stare=0; play("sting",0.56); flickerTorch();
+}
+function flickerTorch(){
+  var i=0;
+  (function f(){
+    if(i>=4||!torchOn){torch.intensity=torchOn?2.4:0;return;}
+    torch.intensity=0.2;
+    setTimeout(function(){torch.intensity=2.4;i++;setTimeout(f,80);},60);
+  })();
+}
+function caught(){
+  state="dead"; play("sting",0.56);
+  flashEl.style.opacity="1";
+  setTimeout(function(){
+    pos.x=spawn.x; pos.z=spawn.z; ent.visible=false; entActive=false; state="play";
+    setTimeout(function(){flashEl.style.opacity="0";},300);
+    hint("dia menggantikan ruangmu. lanjut dari titik simpanan.",4);
+  },260);
+}
+function winGame(){
+  state="win";
+  if(document.exitPointerLock)document.exitPointerLock();
+  var m=Math.floor(gameT/60),s=Math.floor(gameT)%60;
+  winEl.textContent="KAMU KELUAR.\n"+docsRead+"/4 dokumen dibaca. waktu "+m+":"+String(s).padStart(2,"0")+".\nrumah ini mencatat kunjunganmu sebagai kunjungan ke-7.";
+  winEl.style.display="flex"; play("tape",0.4);
+}
+
+function collide(nx,nz){
+  var r=0.35;
+  for(var i=0;i<colliders.length;i++){
+    var c=colliders[i];
+    if(nx>c.x1-r&&nx<c.x2+r&&nz>c.z1-r&&nz<c.z2+r)return true;
+  }
+  return false;
+}
+
+var last=performance.now();
+function loop(now){
+  requestAnimationFrame(loop);
+  var dt=Math.min(0.05,(now-last)/1000); last=now;
+  if(state==="play"){
+    gameT+=dt;
+    var fwd=keys.KeyW?1:0,bck=keys.KeyS?1:0,lf=keys.KeyA?1:0,rt=keys.KeyD?1:0;
+    var mx=(-Math.sin(yaw))*(fwd-bck)+Math.cos(yaw)*(rt-lf);
+    var mz=(-Math.cos(yaw))*(fwd-bck)+(-Math.sin(yaw))*(rt-lf);
+    var L=Math.hypot(mx,mz);
+    if(L>0.01){
+      mx/=L;mz/=L;
+      var run=(keys.ShiftLeft||keys.ShiftRight)&&battery>0, spd=run?RUN:WALK;
+      var nx=pos.x+mx*spd*dt,nz=pos.z+mz*spd*dt;
+      if(!collide(nx,pos.z))pos.x=nx;
+      if(!collide(pos.x,nz))pos.z=nz;
+      headBob+=dt*(run?10:7);
+      stepT-=dt*(run?1.7:1);
+      if(stepT<=0){stepT=0.5;play("step",0.4,0.9+Math.random()*0.2);}
+    }
+    cam.position.set(pos.x,1.6+Math.sin(headBob)*0.045,pos.z);
+    cam.rotation.set(pitch,yaw,0);
+    if(torchOn&&battery>0){
+      battery=Math.max(0,battery-dt*1.15);
+      if(battery<=0){torchOn=false;torch.visible=false;hint("senter mati. cari baterai cadangan.",4);}
+    }
+    batbar.style.width=Math.max(2,116*battery/100)+"px";
+    darkEl.style.opacity=battery<40?Math.min(0.3,(1-battery/100)*0.3):0;
+    recEl.style.opacity=(gameT%1.2)<0.6?0.9:0.15;
+    if(gameT>hintUntil&&curHint){hintEl.textContent="";curHint="";}
+    if(gameT>docOpenUntil)docpanel.style.display="none";
+    entTick(dt);
+    if(exitOpen&&pos.z>22.3&&Math.abs(pos.x-23)<2)winGame();
+  }
+  renderer.render(scene,cam);
+}
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
